@@ -1,0 +1,19 @@
+.build/
+build/
+.DS_Store
+.signing-identity
+.swiftpm/
+*.xcuserstate
+xcuserdata/
+.env
+.env.*
+*.p12
+*.pfx
+*.key
+*.mobileprovision
+# Generated icon files; the vector source and current preview are tracked.
+Resources/*.icns
+Resources/PicNest-preview-*.png
+
+# Personal build identity overrides (never publish).
+.local-build.plist
