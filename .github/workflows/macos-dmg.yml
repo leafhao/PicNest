@@ -1,0 +1,55 @@
+name: macOS DMG
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    runs-on: macos-26
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+      - run: ./scripts/package-dmg.sh
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: PicNest-macOS-universal
+          path: build/distribution/
+          if-no-files-found: error
+
+  publish:
+    if: github.ref_type == 'tag'
+    needs: package
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    concurrency:
+      group: release-${{ github.ref }}
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: PicNest-macOS-universal
+          path: dist
+      - name: Publish DMG and checksum
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          installer="PicNest-${GITHUB_REF_NAME#v}-macOS-universal-unnotarized.dmg"
+          (cd dist && sha256sum --check "$installer.sha256")
+          cat > release-notes.md <<'EOF'
+          下载 DMG，将 PicNest 拖到「应用程序」。同一安装包包含 Apple 芯片和 Intel 所需的可执行文件，最低要求 macOS 13。
+
+          此包使用临时签名，未经过 Apple 公证。macOS 首次打开时可能要求手动批准。
+
+          .sha256 附件可用于检查下载文件的完整性。
+          EOF
+          gh release create "$GITHUB_REF_NAME" "dist/$installer" "dist/$installer.sha256" \
+            --verify-tag --title "PicNest ${GITHUB_REF_NAME#v}" --notes-file release-notes.md --generate-notes

@@ -4,15 +4,45 @@ cd "$(dirname "$0")"
 if [ -z "${DEVELOPER_DIR:-}" ] && [ -d /Applications/Xcode.app ]; then
     export DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer
 fi
-xcrun swift build --build-system native -c release
-BIN_DIR=$(xcrun swift build --build-system native -c release --show-bin-path)
-APP="$PWD/build/PicNest.app"
+MODE=${1:-}
+if [ "$MODE" = "--distribution" ]; then
+    if [ "$#" -ne 2 ] || [ -e "$2" ]; then
+        echo "Usage: ./build.sh --distribution <new-app-path>" >&2
+        exit 1
+    fi
+    APP=$2
+else
+    if [ -n "$MODE" ] && [ "$MODE" != "--install" ]; then
+        echo "Usage: ./build.sh [--install]" >&2
+        exit 1
+    fi
+    APP="$PWD/build/PicNest.app"
+fi
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
-cp "$BIN_DIR/LeafImage" "$APP/Contents/MacOS/PicNest.new"
+if [ "$MODE" = "--distribution" ]; then
+    BINARIES=()
+    MIN_MACOS=$(/usr/libexec/PlistBuddy -c 'Print :LSMinimumSystemVersion' Info.plist)
+    for ARCH in arm64 x86_64; do
+        TRIPLE="$ARCH-apple-macosx$MIN_MACOS"
+        xcrun swift build --build-system native -c release --triple "$TRIPLE"
+        BIN_DIR=$(xcrun swift build --build-system native -c release --triple "$TRIPLE" --show-bin-path)
+        BINARIES+=("$BIN_DIR/LeafImage")
+    done
+    xcrun lipo -create "${BINARIES[@]}" -output "$APP/Contents/MacOS/PicNest.new"
+    ARCHS=$(xcrun lipo -archs "$APP/Contents/MacOS/PicNest.new")
+    case "$ARCHS" in
+        "arm64 x86_64"|"x86_64 arm64") ;;
+        *) echo "Expected both Mac architectures, found: $ARCHS" >&2; exit 1 ;;
+    esac
+else
+    xcrun swift build --build-system native -c release
+    BIN_DIR=$(xcrun swift build --build-system native -c release --show-bin-path)
+    cp "$BIN_DIR/LeafImage" "$APP/Contents/MacOS/PicNest.new"
+fi
 mv -f "$APP/Contents/MacOS/PicNest.new" "$APP/Contents/MacOS/PicNest"
 cp Info.plist "$APP/Contents/Info.plist"
 # Optional local-only identity overrides preserve an existing installation.
-if [ -f .local-build.plist ]; then
+if [ "$MODE" != "--distribution" ] && [ -f .local-build.plist ]; then
     LOCAL_BUNDLE_ID=$(/usr/libexec/PlistBuddy -c 'Print :BundleIdentifier' .local-build.plist)
     LOCAL_KEYCHAIN_SERVICE=$(/usr/libexec/PlistBuddy -c 'Print :KeychainService' .local-build.plist)
     /usr/libexec/PlistBuddy -c "Set :CFBundleIdentifier $LOCAL_BUNDLE_ID" "$APP/Contents/Info.plist"
@@ -24,6 +54,16 @@ cat Sources/LeafImage/PicNestArtwork.swift scripts/make-icon.swift > build/make-
 xcrun swift build/make-picnest-icon.swift build/PicNest.iconset
 iconutil -c icns build/PicNest.iconset -o Resources/PicNestIcon.icns
 cp Resources/PicNestIcon.icns "$APP/Contents/Resources/PicNestIcon.icns"
+if [ "$MODE" = "--distribution" ]; then
+    if [ -n "${PICNEST_DEVELOPER_ID:-}" ]; then
+        codesign --force --sign "$PICNEST_DEVELOPER_ID" --identifier "$BUNDLE_ID" --options runtime --timestamp "$APP"
+    else
+        codesign --force --sign - --identifier "$BUNDLE_ID" "$APP"
+    fi
+    codesign --verify --strict --all-architectures "$APP"
+    echo "$APP"
+    exit 0
+fi
 SIGNING_IDENTITY="${PICNEST_SIGN_IDENTITY:-${LEAFIMAGE_SIGN_IDENTITY:-}}"
 if [ -z "$SIGNING_IDENTITY" ] && [ -f .signing-identity ]; then
     SIGNING_IDENTITY=$(cat .signing-identity)

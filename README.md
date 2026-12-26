@@ -4,7 +4,7 @@
 
 用于七牛云与 Markdown 笔记的 macOS 原生图床工具。SwiftUI + AppKit，无第三方运行时依赖。首次使用需自行填写 Bucket、区域、访问域名及密钥，不预填个人域名；上传请求固定使用七牛 HTTPS 接口。
 
-当前版本 **0.1.8**。已支持文件拖放、剪贴板粘贴上传、菜单栏与迷你窗口、上传记录和链接复制；适用于个人日常使用。当前提供源码，需使用自己的开发签名身份构建。
+从 [GitHub Releases](https://github.com/leafhao/PicNest/releases/latest) 下载通用 DMG，打开后将 PicNest 拖入「应用程序」。同一个安装包适用于 Apple 芯片和 Intel Mac，最低要求 macOS 13。标有 `unnotarized` 的安装包未经 Apple 公证，首次运行时 macOS 可能要求手动批准。
 
 ## 开始使用
 
@@ -81,6 +81,14 @@
 产物在 `build/PicNest.app`。安装到 `/Applications/PicNest.app`；若应用已存在，安装脚本先备份到 `build/previous/`。安装前需退出正在运行的 PicNest。
 
 从 0.1.5 起使用本机 Apple Development 证书签名，并在 `.signing-identity` 中记住证书指纹（不含私钥，且不加入版本控制）。构建脚本接受 `PICNEST_SIGN_IDENTITY`（兼容 `LEAFIMAGE_SIGN_IDENTITY`）；找不到证书时会停止，不再静默回退到每次构建身份变化的 ad-hoc 签名。克隆仓库后需使用自己的有效开发签名身份，图标由源码自动生成。这是开发签名，不含 Developer ID 公证；分发给其他 Mac 前应使用正式分发签名、公证流程。源码支持按主机架构编译，当前已在 arm64 上验证。
+
+## 打包与发布
+
+运行 `./scripts/package-dmg.sh` 可生成通用 DMG 及 SHA-256 校验文件，产物位于 `build/distribution/`。分发构建使用仓库中的通用应用 ID，忽略本机的身份覆盖和开发证书。
+
+推送到 `main` 后，GitHub Actions 会在对应运行的 Artifacts 中提供 DMG。发布新版本时，更新 `Info.plist` 中的版本和构建号，提交后推送与版本一致的标签（如 `v0.1.9`）。标签工作流完成后会创建 GitHub Release，并上传 DMG 和校验文件。
+
+自动构建使用临时签名。已有用于公开分发的 Developer ID Application 证书与 `notarytool` 钥匙串配置时，运行打包脚本前设置 `PICNEST_DEVELOPER_ID` 和 `PICNEST_NOTARY_PROFILE`，脚本会签名、公证并附上公证票据。
 
 ## 模块
 
